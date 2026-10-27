@@ -12,9 +12,8 @@ TEST_CASE("MCMC test code"){
 	SECTION("MCMC testing"){
 
 		ParameterDict initial_err;
-		initial_err["minima"] = 0.01;
-		initial_err["maxima"] = 100.00;
-		initial_err["backgrounds"] = 0.5;
+		initial_err["signal"] = 0.9;
+		initial_err["background"] = 0.5;
 		MetropolisSampler sampler;
 		sampler.SetSigmas(initial_err);
 		MCMC mcmc(sampler);
@@ -39,8 +38,8 @@ TEST_CASE("MCMC test code"){
 		// signal
 		minima["signal"] = 0.;
 		maxima["signal"] = 2.;
-		initial_vals["signal"] = 2.3;
-		initial_err["signal"] = sqrt(2.3);
+		initial_vals["signal"] = 1.3;
+		initial_err["signal"] = sqrt(1.3);
 		// background
 		minima["background"] = 0.;
 		maxima["background"] = 5.;
