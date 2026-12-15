@@ -1279,30 +1279,79 @@ algorithm, and "Hamiltonian" Monte Carlo.
 
 Any `MCSampler` class must provide a `Draw(current_step)` method, which proposes
 a new position in the parameter space to try and step to, given the current step.
-There must also be the method `CorrectAccParam()`, which provides a correction
-factor to the eventual acceptance probability for the proposed step.
+There must also be the method `CorrectAccParam()`. In the logged-target mode,
+MCMC adds this value to the proposed minus current log target density before
+exponentiating to get the acceptance ratio. It is therefore a log correction:
+for an asymmetric Metropolis-Hastings proposal it would be the log of the reverse
+proposal probability divided by the forward proposal probability. HMC instead
+uses it for the change in kinetic energy. Symmetric Metropolis proposals need
+no correction and return zero.
 
 #### 12.5.1.1. MetropolisSampler
 
 The "Metropolis" algorithm is implemented within the `MetropolisSampler` class,
 which derives from `MCSampler`. In many ways, it is one of the simplest possible
-MCMC algorithms. The `Draw(current_params)` method here consists of displacing
+MCMC algorithms. By default, the `Draw(current_params)` method consists of displacing
 the current position by sampling according to a Gaussian for each parameter.
 The Gaussian is centered around the current position, with the widths of the
 Gaussian in each parameter set beforehand via `SetSigmas(sigmas)`.
 
-No correction to the eventual acceptance probability is needed with this algorithm,
-so `CorrectAccParam()` always returns zero (the log of the correction to the
-acceptance probability).
+Parameters can be held constant with `Fix(param_name)` and allowed to move again
+with `Release(param_name)`. `SetSigmas()` replaces the widths dictionary; provide
+a width for every parameter that can move in a Gaussian proposal.
 
-Note that this is only a simplified version of the somewhat more famous
-"Metropolis-Hastings" algorithm. In the latter, you can deliberately have the
-proposal distribution not be symmetric with respect to the current and proposed
-step, which can be really useful e.g. at parameter boudaries. We do not
-have this implemented in OXO currently; you can only use the symmetric Gaussian
-proposal distribution. This can mean that for an analysis where the MCMC chain
-is often trying to be near a high-dimensional "corner" of the parameter space,
-the acceptance probability could be quite low.
+You can also mix Gaussian proposals with reflections about a chosen centre. This
+can help a chain move between separated modes. For example:
+
+```cpp
+MetropolisSampler sampler;
+sampler.SetSigmas({{"theta", 0.02}, {"nuisance", 0.1}});
+sampler.SetReflection("theta", 0.5, 0.2);
+```
+
+Each call to `Draw()` now has a 20% probability of proposing
+`theta' = 2 * 0.5 - theta`, leaving every other coordinate unchanged. For example,
+`theta = 0.307` becomes `0.693`. The remaining 80% of proposals use the ordinary
+Gaussian step for all unfixed parameters. This is a jump across the specified
+centre, rather than a reflection off the fit boundaries.
+
+You can configure one reflection per parameter, with a separate centre and
+probability for each. At most one reflection is selected per draw; any remaining
+probability belongs to the Gaussian proposal. Calling `SetReflection()` again for
+the same parameter replaces its previous centre and probability. Set its probability
+to zero to remove that reflection:
+
+```cpp
+sampler.SetReflection("theta", 0.5, 0); // Disable before fixing theta.
+sampler.Fix("theta");
+```
+
+Centres must be finite, and probabilities must be finite, between zero and one,
+and sum to at most one. Invalid settings throw `std::invalid_argument`.
+An active reflection and a fixed parameter cannot be combined: both configuring
+a positive-probability reflection on a fixed parameter and fixing a parameter
+with an active reflection throw an exception. `Draw()` also
+checks that every active reflection names a parameter in the current dictionary,
+and reports an invalid name before drawing any random numbers.
+
+For sampling a general continuous posterior, keep the total reflection probability
+below one, so some proposals remain Gaussian steps. Use nonzero Gaussian widths
+for parameters that need to vary. A total reflection
+probability of one is permitted for isolated proposal tests, but confines the
+chain to combinations of its starting and mirrored coordinates; parameters
+without reflections cannot move at all.
+
+Reflection is its own reverse, and its selection probability is the same in both
+directions. Like the Gaussian proposal, it needs no acceptance correction, so
+`CorrectAccParam()` remains zero. The posterior need not be symmetric about the
+centre: MCMC still accepts or rejects a reflection using the target density ratio,
+and rejects proposals outside the fit bounds. Reflections are not automatically
+accepted.
+
+`MetropolisSampler` supports these symmetric Gaussian and reflection proposals.
+It does not implement general asymmetric Metropolis-Hastings proposals. Gaussian
+proposals can still have low acceptance near a high-dimensional corner of the
+fit region because proposals outside the bounds are rejected.
 
 #### 12.5.1.2. HamiltonianSampler
 
