@@ -32,6 +32,7 @@ set(tests
     HistogramIOTest.cpp
     HistToolsTest.cpp
     MinuitTest.cpp
+    MetropolisSamplerTest.cpp
     HistIntegral.cpp
     ObservableSetTest.cpp
     ParameterManagerTest.cpp
